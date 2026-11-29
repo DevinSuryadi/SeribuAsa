@@ -2,9 +2,40 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import ImpactDashboard from "../ImpactDashboard";
-import { useImpactDashboard } from "@/services/impact-dashboard";
+import { useDonorImpactFamilies, useImpactDashboard } from "@/services/impact-dashboard";
 
-vi.mock("@/services/impact-dashboard", () => ({ useImpactDashboard: vi.fn() }));
+vi.mock("@/services/impact-dashboard", () => ({
+  useImpactDashboard: vi.fn(),
+  useDonorImpactFamilies: vi.fn(),
+}));
+
+const family = {
+  id: "fam-1",
+  display_name: "Keluarga Siti A.",
+  facility_name: "Puskesmas Melati",
+  regency_name: "Kota Jambi",
+  stage: "delivered",
+  latest_fies: { score: 4, classification: "moderate", survey_date: "2026-11-01T00:00:00Z" },
+  children: 1,
+  unborn_children: 1,
+  contribution: {
+    contributed: "50000",
+    reserved: "0",
+    spent: "50000",
+    distributed: "25000",
+    orders: 1,
+    distributions: 1,
+    last_distributed_at: "2026-11-08T03:00:00Z",
+  },
+};
+
+function mockFamilies(state: object) {
+  vi.mocked(useDonorImpactFamilies).mockReturnValue({
+    data: [family],
+    mutate: vi.fn(),
+    ...state,
+  } as unknown as ReturnType<typeof useDonorImpactFamilies>);
+}
 
 const report = {
   scope: "personal",
@@ -28,20 +59,23 @@ const report = {
   recent_donations: [],
 };
 
-function setup(state: object, props = {}) {
+function setup(state: object, props = {}, url = "/dashboard/dampak", familiesState = {}) {
   const mutate = vi.fn();
   vi.mocked(useImpactDashboard).mockReturnValue({
     data: report,
     mutate,
     ...state,
   } as unknown as ReturnType<typeof useImpactDashboard>);
+  mockFamilies(familiesState);
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <ImpactDashboard {...props} />
     </MemoryRouter>
   );
   return mutate;
 }
+
+const platformReport = { ...report, scope: "platform" };
 
 describe("Impact dashboard", () => {
   it("provides loading and retry states", () => {
@@ -55,11 +89,54 @@ describe("Impact dashboard", () => {
     fireEvent.click(screen.getByText("Coba lagi"));
     expect(mutate).toHaveBeenCalled();
   });
-  it("shows empty delivery states and explains shared attribution", () => {
-    setup({});
+  it("shows empty delivery states and explains shared attribution to admins", () => {
+    setup({ data: platformReport }, { admin: true });
     expect(screen.getByText("Belum ada penyerahan ke keluarga yang tercatat.")).toBeInTheDocument();
     expect(screen.getByText(/keluarga yang dibiayai bersama/i)).toBeInTheDocument();
     expect(screen.queryByText(/45.5/)).not.toBeInTheDocument();
+  });
+  it("shows donors only their funded families instead of platform sections", () => {
+    setup({});
+    expect(screen.getByText("Keluarga dibantu")).toBeInTheDocument();
+    expect(screen.getByText("Donasi berhasil")).toBeInTheDocument();
+    expect(screen.getAllByText("Diserahkan ke keluarga").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Faskes menyalurkan")).not.toBeInTheDocument();
+    expect(screen.queryByText(/per kabupaten\/kota/)).not.toBeInTheDocument();
+    const card = screen.getByRole("link", { name: /Keluarga Siti A\./ });
+    expect(card).toHaveAttribute("href", "/dashboard/dampak/keluarga/fam-1");
+    expect(card).toHaveTextContent("Rawan sedang");
+    expect(card).toHaveTextContent("Bantuan diterima");
+    expect(card).toHaveTextContent("+ 1 dalam kandungan");
+  });
+  it("explains when a donation has not funded any family yet", () => {
+    setup({}, {}, "/dashboard/dampak", { data: [] });
+    expect(
+      screen.getByText("Donasi Anda belum dipakai untuk pesanan keluarga.")
+    ).toBeInTheDocument();
+  });
+  it("lists only new-flow donations in the donor's donation trail", () => {
+    const donation = { created_at: "2026-11-03T03:00:00Z", reserved: "0", spent: "50000" };
+    setup({
+      data: {
+        ...report,
+        recent_donations: [
+          { ...donation, id: "pooled-1", amount: "50000", flow: "pooled", families: 1 },
+          { ...donation, id: "legacy-1", amount: "40000", flow: "legacy_wallet" },
+        ],
+      },
+    });
+    expect(screen.getByRole("table").querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(screen.queryByText(/Alur lama/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/40\.000/)).not.toBeInTheDocument();
+  });
+  it("keeps the selected period when opening a family", () => {
+    setup({}, {}, "/dashboard/dampak?start=2026-11-01&end=2026-11-30");
+    expect(useImpactDashboard).toHaveBeenLastCalledWith("2026-11-01", "2026-11-30");
+    expect(useDonorImpactFamilies).toHaveBeenLastCalledWith("2026-11-01", "2026-11-30");
+    expect(screen.getByRole("link", { name: /Keluarga Siti A\./ })).toHaveAttribute(
+      "href",
+      "/dashboard/dampak/keluarga/fam-1?start=2026-11-01&end=2026-11-30"
+    );
   });
   it("validates dates and applies a valid donation cohort", () => {
     setup({});

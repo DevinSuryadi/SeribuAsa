@@ -41,6 +41,7 @@ const Tentang = lazy(() => import("./pages/Tentang"));
 const Dampak = lazy(() => import("./pages/Dampak"));
 const MitraKami = lazy(() => import("./pages/landing/MitraKami"));
 const DonorDampak = lazy(() => import("./pages/dashboard/DonorDampak"));
+const DonorFamilyImpact = lazy(() => import("./pages/dashboard/DonorFamilyImpact"));
 const PemantauanGizi = lazy(() => import("./pages/dashboard/PemantauanGizi"));
 const KatalogPangan = lazy(() => import("./pages/dashboard/KatalogPangan"));
 const DonorLangganan = lazy(() => import("./pages/dashboard/DonorLangganan"));
@@ -260,6 +261,16 @@ function App() {
             <ProtectedRoute allowedRoles={["donor", "admin"]}>
               <Suspense fallback={<PageLoader />}>
                 <DonorDampak />
+              </Suspense>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/dampak/keluarga/:familyId"
+          element={
+            <ProtectedRoute allowedRoles={["donor", "corporate_donor"]}>
+              <Suspense fallback={<PageLoader />}>
+                <DonorFamilyImpact />
               </Suspense>
             </ProtectedRoute>
           }
