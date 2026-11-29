@@ -1,12 +1,44 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { ArrowUpRight, HeartHandshake, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatIDR } from "@/lib/format";
-import { useImpactDashboard } from "@/services/impact-dashboard";
+import { useImpactDashboard, type ImpactDashboardReport } from "@/services/impact-dashboard";
+import DonorImpactDetails from "./DonorImpactDetails";
 
 const money = (value: number | string) => formatIDR(Number(value));
+type Summary = ImpactDashboardReport["summary"];
+
+function platformCards(summary: Summary): [string, string, string][] {
+  return [
+    ["Donasi berhasil", money(summary.received), `${summary.donations} transaksi berhasil`],
+    ["Diserahkan ke keluarga", money(summary.distributed), "Nilai barang sesuai porsi pendanaan"],
+    [
+      "Keluarga terjangkau",
+      summary.families.toLocaleString("id-ID"),
+      "Keluarga unik dengan penyerahan tercatat",
+    ],
+    [
+      "Faskes menyalurkan",
+      summary.facilities.toLocaleString("id-ID"),
+      `${summary.distributions} penyerahan tercatat`,
+    ],
+  ];
+}
+
+function donorCards(summary: Summary): [string, string, string][] {
+  return [
+    ["Donasi berhasil", money(summary.received), `${summary.donations} transaksi`],
+    ["Diserahkan ke keluarga", money(summary.distributed), "Sudah diterima keluarga"],
+    ["Keluarga dibantu", summary.families.toLocaleString("id-ID"), "Dari donasi Anda"],
+    [
+      "Penukaran pangan",
+      summary.distributions.toLocaleString("id-ID"),
+      Number(summary.reserved) > 0 ? `${money(summary.reserved)} diproses` : "Penyerahan tercatat",
+    ],
+  ];
+}
 
 export default function ImpactDashboard({
   compact = false,
@@ -15,34 +47,30 @@ export default function ImpactDashboard({
   compact?: boolean;
   admin?: boolean;
 }) {
-  const [range, setRange] = useState({ start: "", end: "" });
+  // The full page keeps its period in the URL so returning from a family detail restores it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [range, setRange] = useState(() =>
+    compact
+      ? { start: "", end: "" }
+      : { start: searchParams.get("start") ?? "", end: searchParams.get("end") ?? "" }
+  );
   const [draft, setDraft] = useState(range);
   const invalid = !!draft.start && !!draft.end && draft.start > draft.end;
   const { data, error, isLoading, isValidating, mutate } = useImpactDashboard(
     range.start,
     range.end
   );
+  const applyRange = (next: { start: string; end: string }) => {
+    setRange(next);
+    const params = new URLSearchParams();
+    if (next.start) params.set("start", next.start);
+    if (next.end) params.set("end", next.end);
+    setSearchParams(params, { replace: true });
+  };
   const summary = data?.summary;
-  const cards = summary
-    ? [
-        ["Donasi berhasil", money(summary.received), `${summary.donations} transaksi berhasil`],
-        [
-          "Diserahkan ke keluarga",
-          money(summary.distributed),
-          "Nilai barang sesuai porsi pendanaan",
-        ],
-        [
-          "Keluarga terjangkau",
-          summary.families.toLocaleString("id-ID"),
-          "Keluarga unik dengan penyerahan tercatat",
-        ],
-        [
-          "Faskes menyalurkan",
-          summary.facilities.toLocaleString("id-ID"),
-          `${summary.distributions} penyerahan tercatat`,
-        ],
-      ]
-    : [];
+  // Donors only ever receive their own cohort; admins get the platform aggregate.
+  const platform = admin || data?.scope === "platform";
+  const cards = summary ? (platform ? platformCards(summary) : donorCards(summary)) : [];
 
   return (
     <section className="space-y-5" aria-label="Dashboard dampak">
@@ -56,7 +84,9 @@ export default function ImpactDashboard({
             <p className="text-sm text-emerald-800">
               {compact
                 ? "Seluruh periode"
-                : "Dari donasi berhasil hingga bantuan diterima keluarga."}
+                : admin
+                  ? "Dari donasi berhasil hingga bantuan diterima keluarga."
+                  : "Keluarga yang dibantu dari donasi Anda."}
             </p>
           </div>
         </div>
@@ -79,7 +109,7 @@ export default function ImpactDashboard({
           className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!invalid) setRange(draft);
+            if (!invalid) applyRange(draft);
           }}
         >
           <label className="text-sm">
@@ -109,7 +139,7 @@ export default function ImpactDashboard({
             type="button"
             variant="ghost"
             onClick={() => {
-              setRange({ start: "", end: "" });
+              applyRange({ start: "", end: "" });
               setDraft({ start: "", end: "" });
             }}
           >
@@ -144,201 +174,188 @@ export default function ImpactDashboard({
               </div>
             ))}
           </div>
-          {!compact && (
-            <>
-              <p className="text-sm text-muted-foreground">
-                Periode donasi: {data.period.start_date || "Sejak awal"} sampai{" "}
-                {data.period.end_date} (WIB). Status penyaluran terkini, diperbarui{" "}
-                {new Date(data.generated_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })}{" "}
-                WIB.
-              </p>
-              {summary && Number(summary.received) === 0 && (
-                <div className="rounded-xl border border-dashed p-8 text-center">
-                  <h3 className="font-semibold">Belum ada donasi berhasil pada periode ini</h3>
-                  <p className="mt-2 text-sm text-muted-foreground">
-                    Pilih periode lain untuk melihat dampak yang sudah tercatat.
-                  </p>
-                </div>
-              )}
-              <div className="grid gap-5 lg:grid-cols-2">
-                <article className="rounded-2xl border bg-card p-5">
-                  <h3 className="font-semibold">Transparansi dana bersama</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Saldo dan penggunaan dari donasi dalam periode yang dipilih.
-                  </p>
-                  <dl className="mt-4 space-y-3">
-                    {summary &&
-                      [
-                        ["Dana bersama diterima", summary.pooled_received],
-                        ["Tersedia untuk dialokasikan", summary.available],
-                        ["Dipesankan / dicadangkan", summary.reserved],
-                        ["Diterima Faskes", summary.spent],
-                        [
-                          "Diserahkan ke keluarga (bagian dari dana diterima Faskes)",
-                          summary.distributed,
-                        ],
-                      ].map(([label, value]) => (
-                        <div
-                          key={label}
-                          className="flex justify-between gap-4 border-b pb-3 text-sm"
-                        >
-                          <dt>{label}</dt>
-                          <dd className="shrink-0 font-semibold">{money(value)}</dd>
-                        </div>
-                      ))}
-                  </dl>
-                  <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
-                    Dana diterima = tersedia + dicadangkan + diterima Faskes. Penyerahan ke keluarga
-                    merupakan tahap lanjutan, sehingga tidak dijumlahkan kembali.
-                  </p>
-                  {summary && Number(summary.legacy_received) > 0 && (
-                    <p className="mt-3 text-sm text-amber-800">
-                      Donasi alur lama: {money(summary.legacy_received)}. Termasuk total donasi,
-                      tetapi tidak dimasukkan dalam penyaluran dana bersama.
-                    </p>
-                  )}
-                </article>
-                <article className="min-w-0 rounded-2xl border bg-card p-5">
-                  <h3 className="font-semibold">Tren donasi berhasil</h3>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Nominal donasi per bulan (WIB).
-                  </p>
-                  {data.trend.length ? (
-                    <div
-                      className="mt-4 h-64"
-                      role="img"
-                      aria-label="Grafik donasi berhasil per bulan"
-                    >
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={data.trend.map((r) => ({ ...r, amount: Number(r.amount) }))}
-                        >
-                          <CartesianGrid vertical={false} strokeDasharray="3 3" />
-                          <XAxis dataKey="month" />
-                          <YAxis
-                            width={70}
-                            tickFormatter={(v) =>
-                              Intl.NumberFormat("id-ID", { notation: "compact" }).format(Number(v))
-                            }
-                          />
-                          <Tooltip formatter={(v) => money(Number(v))} />
-                          <Bar
-                            name="Donasi"
-                            dataKey="amount"
-                            fill="#047857"
-                            radius={[5, 5, 0, 0]}
-                          />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    </div>
-                  ) : (
-                    <p className="py-12 text-center text-sm text-muted-foreground">
-                      Belum ada data tren donasi.
-                    </p>
-                  )}
-                  <details className="mt-3 text-sm">
-                    <summary className="cursor-pointer">Lihat angka bulanan</summary>
-                    <ul className="mt-2 space-y-2">
-                      {data.trend.map((r) => (
-                        <li key={r.month}>
-                          {r.month}: {money(r.amount)} · {r.count} donasi
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </article>
-              </div>
-              <article className="rounded-2xl border bg-card p-5">
-                <h3 className="font-semibold">Jangkauan penyaluran per kabupaten/kota Faskes</h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Hanya bantuan dengan rincian barang yang telah diserahkan.
-                </p>
-                {data.regions.length ? (
-                  <div className="mt-4 space-y-4">
-                    {data.regions.map((r) => (
-                      <div key={r.code}>
-                        <div className="flex flex-wrap justify-between gap-2 text-sm">
-                          <span className="font-medium">{r.name}</span>
-                          <span>
-                            {money(r.amount)} · {r.families} keluarga · {r.distributions} penyerahan
-                          </span>
-                        </div>
-                        <div className="mt-2 h-2 overflow-hidden rounded bg-secondary">
-                          <div
-                            className="h-full rounded bg-emerald-600"
-                            style={{
-                              width: `${Number(summary?.distributed) ? (Number(r.amount) / Number(summary?.distributed)) * 100 : 0}%`,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="py-8 text-sm text-muted-foreground">
-                    Belum ada penyerahan ke keluarga yang tercatat.
-                  </p>
-                )}
-              </article>
-              <article className="overflow-hidden rounded-2xl border bg-card p-5">
-                <h3 className="font-semibold">Jejak penggunaan donasi</h3>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  Maksimal 50 donasi berhasil terbaru dalam periode ini. Ringkasan mencakup seluruh
-                  donasi.
-                </p>
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <caption className="sr-only">Status penggunaan setiap donasi berhasil</caption>
-                    <thead>
-                      <tr className="border-b text-muted-foreground">
-                        {["Donasi / tanggal", "Nominal", "Dicadangkan", "Diterima Faskes"].map(
-                          (h) => (
-                            <th key={h} className="whitespace-nowrap px-3 py-3">
-                              {h}
-                            </th>
-                          )
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.recent_donations.map((d) => (
-                        <tr key={d.id} className="border-b">
-                          <td className="px-3 py-3">
-                            <span className="font-mono" title={d.id}>
-                              {d.id.slice(0, 8)}
-                            </span>
-                            <p className="whitespace-nowrap text-xs text-muted-foreground">
-                              {new Date(d.created_at).toLocaleDateString("id-ID", {
-                                timeZone: "Asia/Jakarta",
-                              })}{" "}
-                              · {d.flow === "pooled" ? "Dana bersama" : "Alur lama"}
-                            </p>
-                          </td>
-                          <td className="whitespace-nowrap px-3">{money(d.amount)}</td>
-                          <td className="whitespace-nowrap px-3">
-                            {d.flow === "pooled" ? money(d.reserved) : "—"}
-                          </td>
-                          <td className="whitespace-nowrap px-3">
-                            {d.flow === "pooled" ? money(d.spent) : "—"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </article>
-              <aside className="rounded-xl bg-secondary/50 p-5 text-sm leading-relaxed text-muted-foreground">
-                <h3 className="mb-2 font-semibold text-foreground">Cara membaca dampak</h3>Nilai
-                bantuan dihitung dari jumlah barang yang diserahkan × harga saat pesanan, dikalikan
-                porsi pendanaan donasi. Keluarga dihitung sekali dalam laporan ini; keluarga yang
-                dibiayai bersama dapat muncul pada laporan beberapa donatur. Jangkauan keluarga
-                tidak menunjukkan perbaikan status gizi. Perubahan gizi belum diatribusikan ke
-                donasi tertentu. Identitas keluarga tidak ditampilkan.
-              </aside>
-            </>
-          )}
+          {!compact &&
+            (platform ? (
+              <PlatformImpactDetails data={data} />
+            ) : (
+              <DonorImpactDetails report={data} range={range} />
+            ))}
         </>
       )}
     </section>
+  );
+}
+
+function PlatformImpactDetails({ data }: { data: ImpactDashboardReport }) {
+  const summary = data.summary;
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        Periode donasi: {data.period.start_date || "Sejak awal"} sampai {data.period.end_date}{" "}
+        (WIB). Status penyaluran terkini, diperbarui{" "}
+        {new Date(data.generated_at).toLocaleString("id-ID", { timeZone: "Asia/Jakarta" })} WIB.
+      </p>
+      {summary && Number(summary.received) === 0 && (
+        <div className="rounded-xl border border-dashed p-8 text-center">
+          <h3 className="font-semibold">Belum ada donasi berhasil pada periode ini</h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Pilih periode lain untuk melihat dampak yang sudah tercatat.
+          </p>
+        </div>
+      )}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <article className="rounded-2xl border bg-card p-5">
+          <h3 className="font-semibold">Transparansi dana bersama</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Saldo dan penggunaan dari donasi dalam periode yang dipilih.
+          </p>
+          <dl className="mt-4 space-y-3">
+            {summary &&
+              [
+                ["Dana bersama diterima", summary.pooled_received],
+                ["Tersedia untuk dialokasikan", summary.available],
+                ["Dipesankan / dicadangkan", summary.reserved],
+                ["Diterima Faskes", summary.spent],
+                ["Diserahkan ke keluarga (bagian dari dana diterima Faskes)", summary.distributed],
+              ].map(([label, value]) => (
+                <div key={label} className="flex justify-between gap-4 border-b pb-3 text-sm">
+                  <dt>{label}</dt>
+                  <dd className="shrink-0 font-semibold">{money(value)}</dd>
+                </div>
+              ))}
+          </dl>
+          <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+            Dana diterima = tersedia + dicadangkan + diterima Faskes. Penyerahan ke keluarga
+            merupakan tahap lanjutan, sehingga tidak dijumlahkan kembali.
+          </p>
+          {summary && Number(summary.legacy_received) > 0 && (
+            <p className="mt-3 text-sm text-amber-800">
+              Donasi alur lama: {money(summary.legacy_received)}. Termasuk total donasi, tetapi
+              tidak dimasukkan dalam penyaluran dana bersama.
+            </p>
+          )}
+        </article>
+        <article className="min-w-0 rounded-2xl border bg-card p-5">
+          <h3 className="font-semibold">Tren donasi berhasil</h3>
+          <p className="mt-1 text-sm text-muted-foreground">Nominal donasi per bulan (WIB).</p>
+          {data.trend.length ? (
+            <div className="mt-4 h-64" role="img" aria-label="Grafik donasi berhasil per bulan">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={data.trend.map((r) => ({ ...r, amount: Number(r.amount) }))}>
+                  <CartesianGrid vertical={false} strokeDasharray="3 3" />
+                  <XAxis dataKey="month" />
+                  <YAxis
+                    width={70}
+                    tickFormatter={(v) =>
+                      Intl.NumberFormat("id-ID", { notation: "compact" }).format(Number(v))
+                    }
+                  />
+                  <Tooltip formatter={(v) => money(Number(v))} />
+                  <Bar name="Donasi" dataKey="amount" fill="#047857" radius={[5, 5, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          ) : (
+            <p className="py-12 text-center text-sm text-muted-foreground">
+              Belum ada data tren donasi.
+            </p>
+          )}
+          <details className="mt-3 text-sm">
+            <summary className="cursor-pointer">Lihat angka bulanan</summary>
+            <ul className="mt-2 space-y-2">
+              {data.trend.map((r) => (
+                <li key={r.month}>
+                  {r.month}: {money(r.amount)} · {r.count} donasi
+                </li>
+              ))}
+            </ul>
+          </details>
+        </article>
+      </div>
+      <article className="rounded-2xl border bg-card p-5">
+        <h3 className="font-semibold">Jangkauan penyaluran per kabupaten/kota Faskes</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Hanya bantuan dengan rincian barang yang telah diserahkan.
+        </p>
+        {data.regions.length ? (
+          <div className="mt-4 space-y-4">
+            {data.regions.map((r) => (
+              <div key={r.code}>
+                <div className="flex flex-wrap justify-between gap-2 text-sm">
+                  <span className="font-medium">{r.name}</span>
+                  <span>
+                    {money(r.amount)} · {r.families} keluarga · {r.distributions} penyerahan
+                  </span>
+                </div>
+                <div className="mt-2 h-2 overflow-hidden rounded bg-secondary">
+                  <div
+                    className="h-full rounded bg-emerald-600"
+                    style={{
+                      width: `${Number(summary?.distributed) ? (Number(r.amount) / Number(summary?.distributed)) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="py-8 text-sm text-muted-foreground">
+            Belum ada penyerahan ke keluarga yang tercatat.
+          </p>
+        )}
+      </article>
+      <article className="overflow-hidden rounded-2xl border bg-card p-5">
+        <h3 className="font-semibold">Jejak penggunaan donasi</h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Maksimal 50 donasi berhasil terbaru dalam periode ini. Ringkasan mencakup seluruh donasi.
+        </p>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Status penggunaan setiap donasi berhasil</caption>
+            <thead>
+              <tr className="border-b text-muted-foreground">
+                {["Donasi / tanggal", "Nominal", "Dicadangkan", "Diterima Faskes"].map((h) => (
+                  <th key={h} className="whitespace-nowrap px-3 py-3">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {data.recent_donations.map((d) => (
+                <tr key={d.id} className="border-b">
+                  <td className="px-3 py-3">
+                    <span className="font-mono" title={d.id}>
+                      {d.id.slice(0, 8)}
+                    </span>
+                    <p className="whitespace-nowrap text-xs text-muted-foreground">
+                      {new Date(d.created_at).toLocaleDateString("id-ID", {
+                        timeZone: "Asia/Jakarta",
+                      })}{" "}
+                      · {d.flow === "pooled" ? "Dana bersama" : "Alur lama"}
+                    </p>
+                  </td>
+                  <td className="whitespace-nowrap px-3">{money(d.amount)}</td>
+                  <td className="whitespace-nowrap px-3">
+                    {d.flow === "pooled" ? money(d.reserved) : "—"}
+                  </td>
+                  <td className="whitespace-nowrap px-3">
+                    {d.flow === "pooled" ? money(d.spent) : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </article>
+      <aside className="rounded-xl bg-secondary/50 p-5 text-sm leading-relaxed text-muted-foreground">
+        <h3 className="mb-2 font-semibold text-foreground">Cara membaca dampak</h3>Nilai bantuan
+        dihitung dari jumlah barang yang diserahkan × harga saat pesanan, dikalikan porsi pendanaan
+        donasi. Keluarga dihitung sekali dalam laporan ini; keluarga yang dibiayai bersama dapat
+        muncul pada laporan beberapa donatur. Jangkauan keluarga tidak menunjukkan perbaikan status
+        gizi. Perubahan gizi belum diatribusikan ke donasi tertentu. Identitas keluarga tidak
+        ditampilkan.
+      </aside>
+    </>
   );
 }

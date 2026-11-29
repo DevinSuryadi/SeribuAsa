@@ -18,20 +18,29 @@ from app.models.product import Order, OrderItem
 from app.services.regions import REGENCIES
 
 ZERO = Decimal("0")
+JAKARTA = ZoneInfo("Asia/Jakarta")
+
+
+def _wib_day_start(day: date) -> datetime:
+    return datetime.combine(day, time.min, JAKARTA).astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def donation_cohort_filters(start: date | None, end: date, donor_id: str | None) -> list:
+    """Successful active donations created in the WIB date range, optionally one donor's."""
+    filters = [Donation.is_active.is_(True), Donation.status == DonationStatusEnum.success,
+               Donation.created_at < _wib_day_start(end + timedelta(days=1))]
+    if start:
+        filters.append(Donation.created_at >= _wib_day_start(start))
+    if donor_id:
+        filters.append(Donation.donor_id == UUID(str(donor_id)))
+    return filters
 
 
 def generate_dashboard(db: Session, start: date | None, end: date, donor_id: str | None):
-    jakarta = ZoneInfo("Asia/Jakarta")
-
-    def boundary(day):
-        return datetime.combine(day, time.min, jakarta).astimezone(timezone.utc).replace(tzinfo=None)
-
-    filters = [Donation.is_active.is_(True), Donation.status == DonationStatusEnum.success,
-               Donation.created_at < boundary(end + timedelta(days=1))]
-    if start:
-        filters.append(Donation.created_at >= boundary(start))
+    filters = donation_cohort_filters(start, end, donor_id)
     if donor_id:
-        filters.append(Donation.donor_id == UUID(str(donor_id)))
+        # Donors only see the pooled flow; legacy wallet donations have no traceable impact.
+        filters.append(Donation.funding_flow == "pooled")
     query = db.query(Donation).filter(*filters)
     # SQL aggregation keeps monetary totals exact and avoids per-donation queries.
     total, count = query.with_entities(func.coalesce(func.sum(Donation.amount), 0), func.count(Donation.id)).one()
@@ -92,12 +101,20 @@ def generate_dashboard(db: Session, start: date | None, end: date, donor_id: str
     recent = query.order_by(Donation.created_at.desc(), Donation.id.desc()).limit(50).all()
     ids = [d.id for d in recent]
     usage = defaultdict(lambda: {"reserved": ZERO, "spent": ZERO})
+    reached = {}
     if ids:
-        for did, status, amount in allocation_query.filter(OrderFundingAllocation.donation_id.in_(ids)).with_entities(
+        recent_allocations = allocation_query.filter(OrderFundingAllocation.donation_id.in_(ids))
+        for did, status, amount in recent_allocations.with_entities(
             OrderFundingAllocation.donation_id, OrderFundingAllocation.status,
             func.sum(OrderFundingAllocation.amount),
         ).group_by(OrderFundingAllocation.donation_id, OrderFundingAllocation.status).all():
             usage[did][status] = amount
+        # Families each donation's money was ordered for (reserved or spent).
+        reached = dict(recent_allocations.join(Order, Order.id == OrderFundingAllocation.order_id).filter(
+            Order.is_active.is_(True), Order.family_id.isnot(None),
+        ).with_entities(
+            OrderFundingAllocation.donation_id, func.count(func.distinct(Order.family_id)),
+        ).group_by(OrderFundingAllocation.donation_id).all())
     money = lambda value: Decimal(value).quantize(Decimal("0.01"))
     return {
         "scope": "personal" if donor_id else "platform",
@@ -112,5 +129,6 @@ def generate_dashboard(db: Session, start: date | None, end: date, donor_id: str
                      "distributions": r["distributions"]} for code, r in sorted(regions.items())],
         "recent_donations": [{"id": str(d.id), "created_at": d.created_at.replace(tzinfo=timezone.utc),
                               "amount": d.amount, "flow": d.funding_flow,
-                              "reserved": usage[d.id]["reserved"], "spent": usage[d.id]["spent"]} for d in recent],
+                              "reserved": usage[d.id]["reserved"], "spent": usage[d.id]["spent"],
+                              "families": reached.get(d.id, 0)} for d in recent],
     }

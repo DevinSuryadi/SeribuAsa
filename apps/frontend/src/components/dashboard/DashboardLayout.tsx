@@ -84,6 +84,8 @@ const navByRole: Record<string, NavItem[]> = {
   ],
 };
 
+const NESTED_NAV_ROOTS = ["/dashboard/health-facility/families", "/dashboard/dampak"];
+
 const roleLabel: Record<string, string> = {
   health_facility: "Fasilitas Kesehatan",
   donor: "Donatur",
@@ -120,6 +122,10 @@ function DashboardLayout({ children, title, subtitle, actions }: DashboardLayout
     ? location.pathname.match(/^\/dashboard\/health-facility\/families\/[^/]+/)?.[0]
     : undefined;
   const navItems = navByRole[role] || navByRole.donor;
+  // Detail pages keep their parent menu item highlighted.
+  const isNavItemActive = (href: string) =>
+    location.pathname === href ||
+    (NESTED_NAV_ROOTS.includes(href) && location.pathname.startsWith(`${href}/`));
   const familyTabs = familyPath ? [
     { label: "Ringkasan", href: familyPath, icon: LayoutDashboard },
     { label: "Survei FIES", href: `${familyPath}/fies`, icon: ClipboardList },
@@ -173,8 +179,7 @@ function DashboardLayout({ children, title, subtitle, actions }: DashboardLayout
 
           <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4">
             {navItems.map((item) => {
-              const active = location.pathname === item.href ||
-                (role === "health_facility" && item.href === "/dashboard/health-facility/families" && location.pathname.startsWith(`${item.href}/`));
+              const active = isNavItemActive(item.href);
 
               return (
                 <Link
@@ -286,8 +291,7 @@ function DashboardLayout({ children, title, subtitle, actions }: DashboardLayout
 
             <nav className="flex-1 space-y-1.5 overflow-y-auto p-3">
               {navItems.map((item) => {
-                const active = location.pathname === item.href ||
-                  (role === "health_facility" && item.href === "/dashboard/health-facility/families" && location.pathname.startsWith(`${item.href}/`));
+                const active = isNavItemActive(item.href);
 
                 return (
                   <Link

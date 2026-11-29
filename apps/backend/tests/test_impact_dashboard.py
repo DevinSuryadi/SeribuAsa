@@ -62,15 +62,19 @@ def impact_db():
 def test_shared_funding_partial_distribution_and_timezone(impact_db):
     db, a, b = impact_db
     report = generate_dashboard(db, date(2026, 2, 1), date(2026, 2, 1), str(a))
-    assert report["summary"]["received"] == 140
-    assert report["summary"]["legacy_received"] == 40
+    # Donor reports leave out the legacy wallet donation of 40.
+    assert report["summary"]["received"] == 100
+    assert report["summary"]["legacy_received"] == 0
+    assert report["summary"]["donations"] == 1
+    assert [d["flow"] for d in report["recent_donations"]] == ["pooled"]
     assert report["summary"]["spent"] == 100
     assert report["summary"]["distributed"] == Decimal("50.00")
     assert report["summary"]["families"] == 1
-    assert report["trend"] == [{"month": "2026-02", "amount": Decimal("140"), "count": 2}]
+    assert report["trend"] == [{"month": "2026-02", "amount": Decimal("100"), "count": 1}]
     assert generate_dashboard(db, None, date(2026, 2, 1), str(b))["summary"]["distributed"] == 150
     platform = generate_dashboard(db, None, date(2026, 2, 1), None)
     assert platform["summary"]["distributed"] == 200
+    assert platform["summary"]["legacy_received"] == 40
     assert platform["summary"]["families"] == 1
     assert platform["summary"]["distributions"] == 1
     assert platform["regions"][0]["amount"] == 200
@@ -106,7 +110,7 @@ def test_endpoint_role_isolation_validation_and_privacy(impact_db):
         response = client.get(url)
         assert response.status_code == 200, response.text
         assert response.json()["scope"] == "personal"
-        assert Decimal(response.json()["summary"]["received"]) == 140
+        assert Decimal(response.json()["summary"]["received"]) == 100
         assert "PRIVATE" not in response.text
         assert "kk_number" not in response.text
         assert client.get(url + "&start_date=2026-02-02").status_code == 422
