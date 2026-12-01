@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, ResponsiveContainer } from "recharts";
 import { ArrowUpRight, HeartHandshake, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatIDR } from "@/lib/format";
 import { useImpactDashboard, type ImpactDashboardReport } from "@/services/impact-dashboard";
-import DonorImpactDetails from "./DonorImpactDetails";
+import { DonorImpactView, usePeriodRange } from "./DonorImpactDetails";
 
 const money = (value: number | string) => formatIDR(Number(value));
 type Summary = ImpactDashboardReport["summary"];
@@ -40,33 +40,19 @@ function donorCards(summary: Summary): [string, string, string][] {
   ];
 }
 
-export default function ImpactDashboard({
-  compact = false,
-  admin = false,
-}: {
-  compact?: boolean;
-  admin?: boolean;
-}) {
-  // The full page keeps its period in the URL so returning from a family detail restores it.
-  const [searchParams, setSearchParams] = useSearchParams();
-  const [range, setRange] = useState(() =>
-    compact
-      ? { start: "", end: "" }
-      : { start: searchParams.get("start") ?? "", end: searchParams.get("end") ?? "" }
-  );
+export default function ImpactDashboard(props: { compact?: boolean; admin?: boolean }) {
+  // Donors get their own full page; the compact card and admin page share the overview.
+  return !props.compact && !props.admin ? <DonorImpactView /> : <ImpactOverview {...props} />;
+}
+
+function ImpactOverview({ compact = false, admin = false }: { compact?: boolean; admin?: boolean }) {
+  const [range, applyRange] = usePeriodRange(!compact);
   const [draft, setDraft] = useState(range);
   const invalid = !!draft.start && !!draft.end && draft.start > draft.end;
   const { data, error, isLoading, isValidating, mutate } = useImpactDashboard(
     range.start,
     range.end
   );
-  const applyRange = (next: { start: string; end: string }) => {
-    setRange(next);
-    const params = new URLSearchParams();
-    if (next.start) params.set("start", next.start);
-    if (next.end) params.set("end", next.end);
-    setSearchParams(params, { replace: true });
-  };
   const summary = data?.summary;
   // Donors only ever receive their own cohort; admins get the platform aggregate.
   const platform = admin || data?.scope === "platform";
@@ -174,12 +160,7 @@ export default function ImpactDashboard({
               </div>
             ))}
           </div>
-          {!compact &&
-            (platform ? (
-              <PlatformImpactDetails data={data} />
-            ) : (
-              <DonorImpactDetails report={data} range={range} />
-            ))}
+          {!compact && <PlatformImpactDetails data={data} />}
         </>
       )}
     </section>
