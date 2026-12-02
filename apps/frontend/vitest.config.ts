@@ -12,6 +12,9 @@ export default defineConfig({
     css: true,
     include: ["src/**/*.test.{ts,tsx}"],
     exclude: ["node_modules", "e2e", "dist"],
+    // Full-page render tests (dashboards, multi-step forms) take 5-12s under
+    // parallel load on CI runners; the 5s default makes them fail at random.
+    testTimeout: 30000,
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],

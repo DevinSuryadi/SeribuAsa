@@ -115,7 +115,9 @@ def generate_dashboard(db: Session, start: date | None, end: date, donor_id: str
         ).with_entities(
             OrderFundingAllocation.donation_id, func.count(func.distinct(Order.family_id)),
         ).group_by(OrderFundingAllocation.donation_id).all())
-    money = lambda value: Decimal(value).quantize(Decimal("0.01"))
+    def money(value):
+        return Decimal(value).quantize(Decimal("0.01"))
+
     return {
         "scope": "personal" if donor_id else "platform",
         "period": {"start_date": start, "end_date": end},

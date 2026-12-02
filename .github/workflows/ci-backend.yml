@@ -5,14 +5,25 @@ on:
     branches:
       - main
       - staging
+      # Team branch prefixes; other branch names are tested when a PR is opened.
       - "feature/**"
+      - "fe/**"
+      - "be/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
       - staging
+  # Allows running the suite manually from the Actions tab on any branch.
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# A newer push to the same branch/PR cancels the outdated run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   docker:

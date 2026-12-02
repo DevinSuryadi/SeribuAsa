@@ -161,10 +161,10 @@ test.describe('Auth Flow - Register Page', () => {
   });
 
   test('shows role selection options', async ({ page }) => {
-    // Should show donor, beneficiary, vendor options
+    // Families no longer self-register; health facilities (Faskes) register them.
     await expect(page.getByText(/donatur/i).first()).toBeVisible();
-    await expect(page.getByText(/penerima/i).first()).toBeVisible();
     await expect(page.getByText(/vendor/i).first()).toBeVisible();
+    await expect(page.getByText(/faskes/i).first()).toBeVisible();
   });
 
   test('can select donor role', async ({ page }) => {
@@ -175,11 +175,10 @@ test.describe('Auth Flow - Register Page', () => {
     await expect(page.locator('body')).toBeVisible();
   });
 
-  test('can select beneficiary role', async ({ page }) => {
-    const beneficiaryOption = page.getByText(/penerima/i).first();
-    await beneficiaryOption.click();
-    
-    await expect(page.locator('body')).toBeVisible();
+  test('can select health facility role', async ({ page }) => {
+    await page.getByRole('button', { name: /faskes/i }).click();
+
+    await expect(page.getByLabel(/nama fasilitas kesehatan/i)).toBeVisible();
   });
 
   test('can select vendor role', async ({ page }) => {

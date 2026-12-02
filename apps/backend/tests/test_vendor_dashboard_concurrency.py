@@ -62,6 +62,8 @@ def test_dashboard_reads_leave_server_responsive(monkeypatch, target):
         path = "/orders/"
     else:
         app.dependency_overrides[auth.get_current_user] = lambda: user
+        # GET /products/ uses OptionalAuth so the public catalog works without login.
+        app.dependency_overrides[auth.OptionalAuth] = lambda: user
         if target == "products":
             monkeypatch.setattr(products.ProductService, "get_products", slow_read)
             path = "/products/"
