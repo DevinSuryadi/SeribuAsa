@@ -103,7 +103,10 @@ jobs:
 
   e2e:
     name: E2E Tests
-    runs-on: ubuntu-latest
+    # Pinned: Playwright 1.59 cannot install browsers on Ubuntu 26.04, which
+    # ubuntu-latest may point to. Move to a newer image only after upgrading
+    # @playwright/test to a release that supports it.
+    runs-on: ubuntu-24.04
     needs: [build, lint, test]
 
     steps:
@@ -150,4 +153,6 @@ jobs:
         with:
           name: test-results
           path: apps/frontend/test-results/
+          # Traces/screenshots exist only when a test fails or retries.
+          if-no-files-found: ignore
           retention-days: 7
