@@ -66,7 +66,7 @@ describe("Facility catalog profile region", () => {
     vi.mocked(createFacilityOrder).mockResolvedValue({ id: "order-1" } as FacilityOrder);
     renderCatalog();
     // Profile, region, vendor, and product requests resolve in sequence before the card appears.
-    await user.click(await screen.findByRole("button", { name: "Tambah Beras lokal" }, { timeout: 3000 }));
+    await user.click(await screen.findByRole("button", { name: "Tambah Beras lokal" }));
     await user.selectOptions(screen.getByLabelText("Keluarga penerima"), "family-1");
     await user.click(screen.getByRole("button", { name: "Pesan untuk Keluarga A" }));
     await waitFor(() => expect(createFacilityOrder).toHaveBeenCalledWith(expect.objectContaining({ vendor_id: "vendor-1", service_province_code: "15", service_regency_code: "15.71", items: [{ product_id: "product-1", quantity: 1 }] })));
@@ -124,7 +124,7 @@ describe("Facility catalog weekly aid quota", () => {
     const summary = await screen.findByLabelText("Kuota bantuan mingguan");
     expect(summary).toHaveTextContent("1 anak di bawah 2 tahun dan 1 anak dalam kandungan");
 
-    await user.click(await screen.findByRole("button", { name: "Tambah Beras lokal" }, { timeout: 3000 }));
+    await user.click(await screen.findByRole("button", { name: "Tambah Beras lokal" }));
 
     expect(screen.getByText("Total pesanan melebihi sisa kuota mingguan keluarga. Kurangi jumlah pangan sebelum memesan.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pesan untuk Keluarga A" })).toBeDisabled();
@@ -136,7 +136,7 @@ describe("Facility catalog weekly aid quota", () => {
     vi.mocked(getFamilyAidQuota).mockResolvedValue({ ...quota, eligible: false, blocked_reason: reason, weekly_limit: 0, remaining_amount: 0 });
     renderCatalog();
     await user.selectOptions(await screen.findByLabelText("Keluarga penerima"), "family-1");
-    await user.click(await screen.findByRole("button", { name: "Tambah Beras lokal" }, { timeout: 3000 }));
+    await user.click(await screen.findByRole("button", { name: "Tambah Beras lokal" }));
 
     expect(await screen.findByText(reason)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pesan untuk Keluarga A" })).toBeDisabled();

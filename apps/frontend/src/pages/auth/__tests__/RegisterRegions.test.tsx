@@ -32,7 +32,7 @@ describe("Registration profile regions", () => {
     await user.type(passwords[1], "Password1!");
     await user.click(screen.getByRole("button", { name: "Daftar" }));
     await waitFor(() => expect(signUp).toHaveBeenCalledWith("regional@example.org", "Password1!", "Regional Account", role, expect.objectContaining({ provinceCode: "15", regencyCode: "15.71" })));
-  }, 10000);
+  });
 
   it("keeps region fields hidden for donors", async () => {
     render(<MemoryRouter initialEntries={["/register?role=donor"]}><Register /></MemoryRouter>);

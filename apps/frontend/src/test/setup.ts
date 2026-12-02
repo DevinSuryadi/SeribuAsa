@@ -1,6 +1,10 @@
 import { afterEach, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import "@testing-library/jest-dom";
+
+// findBy*/waitFor default to 1s, too short for full-page renders when the
+// suite runs in parallel on CI runners.
+configure({ asyncUtilTimeout: 5000 });
 
 // Mock window.matchMedia for jsdom environment
 Object.defineProperty(window, "matchMedia", {

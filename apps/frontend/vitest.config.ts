@@ -15,6 +15,12 @@ export default defineConfig({
     // Full-page render tests (dashboards, multi-step forms) take 5-12s under
     // parallel load on CI runners; the 5s default makes them fail at random.
     testTimeout: 30000,
+    // The Supabase client is created on import and throws without a URL. CI has
+    // no .env files, so tests get placeholders and never depend on local secrets.
+    env: {
+      VITE_SUPABASE_URL: "https://example.supabase.co",
+      VITE_SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
+    },
     coverage: {
       provider: "v8",
       reporter: ["text", "json", "html"],
