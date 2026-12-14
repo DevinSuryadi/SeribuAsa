@@ -6,9 +6,10 @@ from pydantic import BaseModel, Field, ConfigDict
 from typing import Literal
 from datetime import date, datetime
 from uuid import UUID
+from app.schemas.region import ProfileRegion
 
 # Role type
-UserRole = Literal["donor", "corporate_donor", "beneficiary", "vendor", "admin", "government"]
+UserRole = Literal["donor", "corporate_donor", "beneficiary", "vendor", "admin", "government", "health_facility"]
 GenderType = Literal["male", "female"]
 
 
@@ -55,11 +56,15 @@ class UserProfileResponse(BaseModel):
     bank_name: str | None = None
     bank_account_number: str | None = None
     bank_account_holder: str | None = None
+    province_code: str | None = None
+    regency_code: str | None = None
+    province_name: str | None = None
+    regency_name: str | None = None
     created_at: datetime
     updated_at: datetime
 
 
-class UserSignUpRequest(BaseModel):
+class UserSignUpRequest(ProfileRegion):
     """Schema for signup request from frontend"""
     model_config = ConfigDict(
         json_schema_extra={
@@ -73,7 +78,7 @@ class UserSignUpRequest(BaseModel):
 
     user_id: UUID = Field(..., description="Supabase auth user ID")
     full_name: str = Field(..., min_length=1, max_length=255)
-    role: UserRole = Field(...)
+    role: Literal["donor", "corporate_donor", "beneficiary", "vendor"] = Field(...)
     phone: str | None = Field(None, max_length=20)
     address: str | None = Field(None)
 
@@ -88,7 +93,7 @@ class UserSignUpResponse(BaseModel):
     message: str = "User created successfully"
 
 
-class UserProfileUpdateRequest(BaseModel):
+class UserProfileUpdateRequest(ProfileRegion):
     """Schema for updating existing user profile"""
     full_name: str | None = Field(None, min_length=1, max_length=255)
     phone: str | None = Field(None, max_length=20)

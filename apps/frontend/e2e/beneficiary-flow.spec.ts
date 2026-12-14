@@ -78,20 +78,19 @@ test.describe('Beneficiary Flow - Public Access', () => {
   });
 });
 
-test.describe('Beneficiary Flow - Registration', () => {
-  test('can access register page with beneficiary role', async ({ page }) => {
+// Beneficiary families are registered by a health facility, not by themselves.
+test.describe('Beneficiary Flow - Registration via Faskes', () => {
+  test('beneficiary role in the URL is not offered for self-registration', async ({ page }) => {
     await page.goto('/register?role=beneficiary');
-    
-    await expect(page.locator('body')).toBeVisible();
-    // Should show penerima/beneficiary option selected or highlighted
-    await expect(page.getByText(/penerima/i).first()).toBeVisible();
+
+    await expect(page.getByText(/pilih role di atas/i)).toBeVisible();
+    await expect(page.getByLabel(/nama fasilitas kesehatan/i)).toHaveCount(0);
   });
 
-  test('register page shows beneficiary role description', async ({ page }) => {
-    await page.goto('/register');
-    
-    // Should show beneficiary role info
-    await expect(page.getByText(/penerima/i).first()).toBeVisible();
+  test('health facility role in the URL opens the facility registration form', async ({ page }) => {
+    await page.goto('/register?role=health_facility');
+
+    await expect(page.getByLabel(/nama fasilitas kesehatan/i)).toBeVisible();
   });
 });
 

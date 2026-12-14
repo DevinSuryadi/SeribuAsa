@@ -1,4 +1,4 @@
-import { useState, memo } from "react";
+import { useEffect, useState, memo } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
@@ -19,9 +19,7 @@ import {
   ClipboardList,
   Activity,
   CreditCard,
-  Sparkles,
   ShoppingCart,
-  QrCode,
 } from "lucide-react";
 import roleDonatur from "@/assets/role-donatur.svg";
 import rolePenerima from "@/assets/role-penerima.svg";
@@ -29,13 +27,22 @@ import roleVendor from "@/assets/role-vendor.svg";
 
 interface DashboardLayoutProps {
   children: React.ReactNode;
-  title: string;
+  title: React.ReactNode;
   subtitle: string;
+  actions?: React.ReactNode;
 }
 
 type NavItem = { label: string; href: string; icon: React.ElementType };
 
 const navByRole: Record<string, NavItem[]> = {
+  health_facility: [
+    { label: "Dashboard", href: "/dashboard/health-facility", icon: LayoutDashboard },
+    { label: "Keluarga", href: "/dashboard/health-facility/families", icon: Users },
+    { label: "Katalog Pangan", href: "/dashboard/health-facility/catalog", icon: Package },
+    { label: "Pesanan", href: "/dashboard/health-facility/orders", icon: ShoppingCart },
+    { label: "Riwayat Penyaluran", href: "/dashboard/health-facility/redemptions", icon: History },
+    { label: "Profil", href: "/dashboard/profile", icon: Settings },
+  ],
   donor: [
     { label: "Ringkasan", href: "/dashboard/donor", icon: LayoutDashboard },
     { label: "Langganan", href: "/dashboard/langganan", icon: CreditCard },
@@ -50,30 +57,37 @@ const navByRole: Record<string, NavItem[]> = {
     { label: "Dompet & Aktivitas", href: "/dashboard/dompet-nutrisi", icon: Wallet },
     { label: "Survei FIES", href: "/dashboard/survei-fies", icon: ClipboardList },
     { label: "Pemantauan Gizi", href: "/dashboard/pemantauan-gizi", icon: Activity },
-    { label: "Rekomendasi AI", href: "/dashboard/rekomendasi-ai", icon: Sparkles },
     { label: "Profil", href: "/dashboard/profile", icon: Settings },
   ],
   vendor: [
     { label: "Ringkasan", href: "/dashboard/vendor", icon: LayoutDashboard },
     { label: "Kelola Produk", href: "/dashboard/kelola-produk", icon: Package },
-    { label: "Scan QR Pickup", href: "/dashboard/scan-qr", icon: QrCode },
+    { label: "Pesanan Faskes", href: "/dashboard/vendor/facility-orders", icon: ShoppingCart },
+    { label: "Alokasi Dana", href: "/dashboard/vendor/facility-payouts", icon: CreditCard },
     { label: "Pencairan", href: "/dashboard/settlement", icon: CreditCard },
     { label: "Profil", href: "/dashboard/profile", icon: Settings },
   ],
   admin: [
     { label: "Dashboard Admin", href: "/dashboard/admin", icon: LayoutDashboard },
+    { label: "Dashboard Dampak", href: "/dashboard/admin/impact", icon: TrendingUp },
     { label: "Kelola Pengguna", href: "/dashboard/admin/users", icon: Users },
     { label: "Kelola Produk", href: "/dashboard/admin/products", icon: Package },
     { label: "Kelayakan Penerima", href: "/dashboard/admin/beneficiaries", icon: ClipboardList },
+    { label: "Verifikasi Faskes", href: "/dashboard/admin/facilities", icon: Shield },
     { label: "Kelola Donasi", href: "/dashboard/admin/donations", icon: Heart },
     { label: "Kelola Pesanan", href: "/dashboard/admin/orders", icon: ShoppingCart },
+    { label: "Monitoring Pesanan", href: "/dashboard/admin/facility-allocations", icon: ClipboardList },
+    { label: "Pencairan Faskes", href: "/dashboard/admin/facility-payouts", icon: CreditCard },
     { label: "Kelola Voucher", href: "/dashboard/admin/vouchers", icon: Wallet },
     { label: "Laporan & Ekspor", href: "/dashboard/admin/reports", icon: TrendingUp },
     { label: "Profil", href: "/dashboard/profile", icon: Settings },
   ],
 };
 
+const NESTED_NAV_ROOTS = ["/dashboard/health-facility/families", "/dashboard/dampak"];
+
 const roleLabel: Record<string, string> = {
+  health_facility: "Fasilitas Kesehatan",
   donor: "Donatur",
   beneficiary: "Penerima",
   vendor: "Vendor",
@@ -88,17 +102,42 @@ const RoleImageMap: Record<string, string> = {
   vendor: roleVendor,
 };
 
-function DashboardLayout({ children, title, subtitle }: DashboardLayoutProps) {
+function DashboardLayout({ children, title, subtitle, actions }: DashboardLayoutProps) {
   const { user, userRole, signOut } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [sidebarOpen]);
+
   const role = userRole || "donor";
+  const familyPath = role === "health_facility"
+    ? location.pathname.match(/^\/dashboard\/health-facility\/families\/[^/]+/)?.[0]
+    : undefined;
   const navItems = navByRole[role] || navByRole.donor;
+  // Detail pages keep their parent menu item highlighted.
+  const isNavItemActive = (href: string) =>
+    location.pathname === href ||
+    (NESTED_NAV_ROOTS.includes(href) && location.pathname.startsWith(`${href}/`));
+  const familyTabs = familyPath ? [
+    { label: "Ringkasan", href: familyPath, icon: LayoutDashboard },
+    { label: "Survei FIES", href: `${familyPath}/fies`, icon: ClipboardList },
+    { label: "Pengukuran Anak", href: `${familyPath}/nutrition`, icon: Activity },
+    { label: "Bantuan & Riwayat", href: `${familyPath}/redemptions`, icon: History },
+  ] : [];
+  // Older demo sessions in localStorage may still carry `full_name`.
+  const legacyFullName =
+    user && "full_name" in user && typeof user.full_name === "string" ? user.full_name : undefined;
   const displayName =
-    (user as any)?.fullName ||
-    (user as any)?.full_name ||
+    user?.fullName ||
+    legacyFullName ||
     user?.email?.split("@")[0] ||
     "Pengguna";
   const roleImage = RoleImageMap[role];
@@ -140,7 +179,7 @@ function DashboardLayout({ children, title, subtitle }: DashboardLayoutProps) {
 
           <nav className="flex-1 space-y-1.5 overflow-y-auto px-3 py-4">
             {navItems.map((item) => {
-              const active = location.pathname === item.href;
+              const active = isNavItemActive(item.href);
 
               return (
                 <Link
@@ -211,7 +250,12 @@ function DashboardLayout({ children, title, subtitle }: DashboardLayoutProps) {
             onClick={() => setSidebarOpen(false)}
           />
 
-          <aside className="absolute bottom-0 left-0 top-0 flex w-[82%] max-w-[320px] flex-col overflow-hidden rounded-r-[2rem] border-r border-slate-200 bg-white shadow-2xl shadow-slate-950/20">
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Menu navigasi"
+            className="absolute bottom-0 left-0 top-0 flex w-[82%] max-w-[320px] flex-col overflow-hidden rounded-r-[2rem] border-r border-slate-200 bg-white shadow-2xl shadow-slate-950/20"
+          >
             <div className="flex h-20 items-center justify-between border-b border-slate-100 px-4">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-sm">
@@ -247,7 +291,7 @@ function DashboardLayout({ children, title, subtitle }: DashboardLayoutProps) {
 
             <nav className="flex-1 space-y-1.5 overflow-y-auto p-3">
               {navItems.map((item) => {
-                const active = location.pathname === item.href;
+                const active = isNavItemActive(item.href);
 
                 return (
                   <Link
@@ -378,14 +422,39 @@ function DashboardLayout({ children, title, subtitle }: DashboardLayoutProps) {
               </div>
             </header>
 
-            <div className="px-1 pt-1">
-              <h1 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
-                {title}
-              </h1>
-              <p className="mt-1 max-w-2xl text-sm font-medium leading-relaxed text-slate-500">
-                {subtitle}
-              </p>
+            <div className="flex flex-col gap-4 px-1 pt-1 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <h1 className="text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">
+                  {title}
+                </h1>
+                <p className="mt-1 max-w-2xl text-sm font-medium leading-relaxed text-slate-500">
+                  {subtitle}
+                </p>
+              </div>
+              {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
             </div>
+
+            {familyPath && (
+              <nav aria-label="Halaman keluarga" className="sticky top-0 z-30 grid grid-cols-4 gap-2 rounded-2xl border border-slate-200/80 bg-white/95 p-2 shadow-lg shadow-slate-900/5 backdrop-blur-xl">
+                {familyTabs.map((tab) => {
+                  const active = location.pathname === tab.href;
+                  return (
+                    <Link
+                      key={tab.href}
+                      to={tab.href}
+                      aria-current={active ? "page" : undefined}
+                      className={cn(
+                        "flex min-w-0 items-center justify-center gap-2 rounded-xl px-1 py-3 text-center text-[10px] font-bold leading-tight transition-colors sm:px-3 sm:text-sm",
+                        active ? "bg-emerald-600 text-white shadow-sm" : "bg-slate-50 text-slate-600 hover:bg-emerald-50 hover:text-emerald-800"
+                      )}
+                    >
+                      <tab.icon className="hidden h-4 w-4 shrink-0 sm:block" />
+                      <span>{tab.label}</span>
+                    </Link>
+                  );
+                })}
+              </nav>
+            )}
 
             {children}
           </div>

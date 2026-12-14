@@ -30,6 +30,7 @@ from app.models.product import (
 )
 from app.models.nutrition import (
     NutritionMeasurement,
+    PrenatalMeasurement,
     FIESSurvey,
     Settlement,
     AuditLog,
@@ -57,6 +58,17 @@ from app.models.cart import (
 from app.models.wallet import (
     WalletAllocation,
     WalletTransaction,
+)
+from app.models.facility import (
+    HealthFacility,
+    RecipientFamily,
+    FamilyAidPlan,
+    OrderFundingAllocation,
+    OrderHandoverToken,
+    FacilityOrderReceipt,
+    FacilityVendorPayout,
+    AidDistribution,
+    AidDistributionItem,
 )
 
 __all__ = [
@@ -96,6 +108,7 @@ __all__ = [
     
     # Nutrition models
     "NutritionMeasurement",
+    "PrenatalMeasurement",
     "FIESSurvey",
     "Settlement",
     "AuditLog",
@@ -116,4 +129,13 @@ __all__ = [
     # E-Wallet models (new)
     "WalletAllocation",
     "WalletTransaction",
+    "HealthFacility",
+    "RecipientFamily",
+    "FamilyAidPlan",
+    "OrderFundingAllocation",
+    "OrderHandoverToken",
+    "FacilityOrderReceipt",
+    "FacilityVendorPayout",
+    "AidDistribution",
+    "AidDistributionItem",
 ]

@@ -4,6 +4,7 @@ Supports both Supabase JWT validation (production) and mock auth (development)
 """
 from fastapi import Depends, HTTPException, status, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from starlette.concurrency import run_in_threadpool
 from typing import Optional, List
 import logging
 import os
@@ -15,6 +16,7 @@ from app.services.supabase_auth import supabase_auth
 from app.config import settings
 from app.database import SessionLocal
 from app.models.user import UserProfile, DonorProfile, BeneficiaryProfile, VendorProfile
+from app.models.facility import HealthFacility
 from app.utils.cache import get_app_cache
 
 cache = get_app_cache()
@@ -29,6 +31,7 @@ DEV_ALLOWED_ROLES = {
     "admin",
     "government",
     "corporate_donor",
+    "health_facility",
 }
 
 
@@ -43,18 +46,12 @@ class AuthenticatedUser:
         self.email_verified = email_verified
 
 
-def _has_supabase_auth_config() -> bool:
-    """Check whether required Supabase auth settings are available."""
-    return bool(settings.SUPABASE_URL and settings.SUPABASE_ANON_KEY)
-
-
 def is_dev_mode() -> bool:
-    # Check whether auth should use local mock mode.
-    # First check OS environment variable, then pydantic settings (from .env)
-    dev_env = os.getenv("DEV_MODE", "").lower()
-    if dev_env == "true":
-        return True
-    return settings.DEV_MODE or not _has_supabase_auth_config()
+    # Mock identities require explicit opt-in and a local SQLite database.
+    enabled = os.getenv("DEV_MODE", "").lower() == "true" or settings.DEV_MODE
+    database_url = settings.DATABASE_URL or ""
+    local_database = not database_url or database_url.startswith("sqlite")
+    return enabled and local_database and not settings.MIDTRANS_IS_PRODUCTION
 
 
 def _mock_dev_user() -> AuthenticatedUser:
@@ -99,13 +96,15 @@ def _resolve_role_from_db(user_id: UUID, fallback_role: str | None) -> str | Non
     """Resolve role from local profile tables, fallback to provided role."""
     # Check cache first
     cached_role = cache.get("auth", str(user_id))
-    if cached_role:
+    if cached_role and cached_role != "health_facility":
         return cached_role
     
     resolved_role: str | None = None
     db = SessionLocal()
     try:
-        if db.query(BeneficiaryProfile).filter(BeneficiaryProfile.user_id == user_id).first():
+        if db.query(HealthFacility).filter(HealthFacility.account_user_id == user_id, HealthFacility.is_active.is_(True)).first():
+            resolved_role = "health_facility"
+        elif db.query(BeneficiaryProfile).filter(BeneficiaryProfile.user_id == user_id).first():
             resolved_role = "beneficiary"
         elif db.query(VendorProfile).filter(VendorProfile.user_id == user_id).first():
             resolved_role = "vendor"
@@ -234,10 +233,25 @@ async def get_current_user(
         user_info = supabase_auth.extract_user_info(token_data)
         
         token_role = _normalize_role(user_info.get("role"))
-        if token_role:
-            actual_role = token_role
+        app_metadata = token_data.get("app_metadata") if isinstance(token_data.get("app_metadata"), dict) else {}
+        trusted_role = _normalize_role(app_metadata.get("role"))
+        # Role lookup uses synchronous SQLAlchemy/psycopg2. Keep database I/O
+        # off the event loop so concurrent dashboard requests can make progress.
+        db_role = await run_in_threadpool(
+            _resolve_role_from_db, UUID(str(user_info["user_id"])), None
+        )
+        if trusted_role in {"admin", "government"}:
+            actual_role = trusted_role
+        elif db_role == "health_facility":
+            actual_role = db_role
+        elif token_role in {"admin", "government"}:
+            # user_metadata is editable by the account owner.
+            actual_role = db_role if db_role in {"donor", "corporate_donor", "beneficiary", "vendor"} else "unassigned"
+        elif token_role == "health_facility":
+            # User metadata is registration intent, never facility authorization.
+            actual_role = "unassigned"
         else:
-            actual_role = _resolve_role_from_db(UUID(str(user_info["user_id"])), "donor")
+            actual_role = db_role or token_role or "donor"
             if not actual_role:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
@@ -259,6 +273,14 @@ async def get_current_user(
             user_info["email"],
             actual_role,
         )
+
+        # Existing protected endpoints belong to the donor, beneficiary, vendor,
+        # or admin flows. Facility APIs use their own verified facility dependency.
+        if actual_role == "health_facility":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Akun fasilitas hanya dapat mengakses API fasilitas kesehatan",
+            )
         
         return AuthenticatedUser(
             user_id=user_info["user_id"],
@@ -267,6 +289,8 @@ async def get_current_user(
             email_verified=user_info["email_verified"]
         )
         
+    except HTTPException:
+        raise
     except ValueError as e:
         if dev_mode:
             dev_user = _dev_user_from_headers(request)

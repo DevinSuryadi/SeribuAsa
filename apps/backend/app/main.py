@@ -1,9 +1,11 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 from uuid import UUID
 import logging
 
-from app.api import auth, donations, vouchers, admin, orders, cart, products, fies, nutrition, recommendations, reports, settlements, subscriptions, users
+from app.api import auth, donations, vouchers, admin, orders, cart, products, fies, nutrition, recommendations, reports, settlements, subscriptions, users, facilities, facility_families, facility_prenatal, facility_assessments, facility_orders, facility_payouts, funding, regions
 from app.api import wallet as wallet_api
 from app.api import vendor_wallet as vendor_wallet_api
 from app.api import sandbox as sandbox_api
@@ -15,6 +17,16 @@ from app.cron.settlement_cron import SettlementScheduler
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="NutriGuard API", version="1.0.0")
+
+
+@app.exception_handler(SQLAlchemyError)
+async def handle_database_error(_request: Request, exc: SQLAlchemyError) -> JSONResponse:
+    logger.error("Database operation failed", exc_info=exc)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Gagal mengakses data. Silakan coba lagi."},
+    )
+
 
 # CORS configuration.
 # Merge .env-configured origins with common frontend dev origins.
@@ -67,6 +79,7 @@ app.include_router(admin.router, prefix="/api/v1")
 app.include_router(wallet_api.router, prefix="/api/v1")
 app.include_router(cart.router, prefix="/api/v1")
 app.include_router(products.router, prefix="/api/v1")
+app.include_router(regions.router, prefix="/api/v1")
 app.include_router(fies.router, prefix="/api/v1")
 app.include_router(nutrition.router, prefix="/api/v1")
 app.include_router(recommendations.router, prefix="/api/v1")
@@ -74,6 +87,18 @@ app.include_router(reports.router, prefix="/api/v1")
 app.include_router(settlements.router, prefix="/api/v1")
 app.include_router(subscriptions.router, prefix="/api/v1")
 app.include_router(users.router, prefix="/api/v1")
+app.include_router(facilities.router, prefix="/api/v1")
+app.include_router(facilities.admin_router, prefix="/api/v1")
+app.include_router(facility_families.router, prefix="/api/v1")
+app.include_router(facility_prenatal.router, prefix="/api/v1")
+app.include_router(facility_assessments.router, prefix="/api/v1")
+app.include_router(facility_orders.facility_router, prefix="/api/v1")
+app.include_router(facility_orders.catalog_router, prefix="/api/v1")
+app.include_router(facility_orders.vendor_router, prefix="/api/v1")
+app.include_router(facility_orders.admin_router, prefix="/api/v1")
+app.include_router(facility_payouts.admin_router, prefix="/api/v1")
+app.include_router(facility_payouts.vendor_router, prefix="/api/v1")
+app.include_router(funding.router, prefix="/api/v1")
 app.include_router(vendor_wallet_api.router, prefix="/api/v1")
 
 # Sandbox endpoints (only active in non-production mode)

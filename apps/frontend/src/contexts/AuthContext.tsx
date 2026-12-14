@@ -7,6 +7,10 @@ type SupabaseUserMetadata = {
   role?: string | null;
   phone?: string | null;
   address?: string | null;
+  facility_name?: string | null;
+  facility_type?: string | null;
+  province_code?: string | null;
+  regency_code?: string | null;
 };
 
 type Session = {
@@ -30,6 +34,7 @@ type UserRole =
   | "admin"
   | "government"
   | "corporate_donor"
+  | "health_facility"
   | "unassigned"
   | null;
 
@@ -52,13 +57,14 @@ interface AuthContextType {
     password: string,
     fullName: string,
     role: string,
-    profileData?: { phone?: string; address?: string }
-  ) => Promise<{ error: string | null }>;
+    profileData?: { phone?: string; address?: string; facilityName?: string; facilityType?: string; provinceCode?: string; regencyCode?: string }
+  ) => Promise<{ error: string | null; requiresManualLogin?: boolean }>;
   signInAsDemo: (role: UserRole) => void;
   signOut: () => Promise<void>;
 }
 
 const AUTH_KEY = "nutriguard-auth";
+const BENEFICIARY_LOGIN_MESSAGE = "Akun penerima manfaat sekarang dikelola oleh fasilitas kesehatan. Silakan hubungi fasilitas kesehatan Anda.";
 const GOOGLE_ROLE_KEY = "nutriguard-google-role";
 const BACKEND_BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1";
 const KNOWN_ROLES = new Set([
@@ -68,14 +74,13 @@ const KNOWN_ROLES = new Set([
   "admin",
   "government",
   "corporate_donor",
+  "health_facility",
   "unassigned",
 ]);
 const BACKEND_SIGNUP_ROLES = new Set([
   "donor",
   "beneficiary",
   "vendor",
-  "admin",
-  "government",
   "corporate_donor",
 ]);
 
@@ -87,8 +92,6 @@ function resolveRoleFromEmail(email?: string | null): UserRole {
   const lowered = email.toLowerCase();
   if (lowered.includes("penerima") || lowered.includes("beneficiary")) return "beneficiary";
   if (lowered.includes("vendor")) return "vendor";
-  if (lowered.includes("admin")) return "admin";
-  if (lowered.includes("government")) return "government";
   if (lowered.includes("corporate")) return "corporate_donor";
   return "donor";
 }
@@ -103,18 +106,22 @@ function isBackendSignupRole(value: unknown): value is Exclude<UserRole, "unassi
 
 async function getSessionMetadataRole(): Promise<UserRole> {
   const { data: sessionData } = await supabase.auth.getSession();
+  const trustedRole = sessionData?.session?.user?.app_metadata?.role;
+  if (trustedRole === "admin" || trustedRole === "government") return trustedRole;
   const metadataRole =
-    sessionData?.session?.user?.user_metadata?.role ||
-    sessionData?.session?.user?.app_metadata?.role;
+    sessionData?.session?.user?.user_metadata?.role;
+  if (metadataRole === "admin" || metadataRole === "government") return null;
 
   return isKnownRole(metadataRole) ? metadataRole : null;
 }
 
 async function getSessionRoleFallback(): Promise<UserRole> {
   const { data: sessionData } = await supabase.auth.getSession();
+  const trustedRole = sessionData?.session?.user?.app_metadata?.role;
+  if (trustedRole === "admin" || trustedRole === "government") return trustedRole;
   const metadataRole =
-    sessionData?.session?.user?.user_metadata?.role ||
-    sessionData?.session?.user?.app_metadata?.role;
+    sessionData?.session?.user?.user_metadata?.role;
+  if (metadataRole === "admin" || metadataRole === "government") return "donor";
   if (isKnownRole(metadataRole)) {
     return metadataRole;
   }
@@ -275,6 +282,7 @@ async function ensureBackendProfileForSessionIfNeeded(
   currentSession: Session,
   profileExists: boolean
 ): Promise<void> {
+  if (["admin", "government"].includes(String((currentSession.user.app_metadata as Record<string, unknown>)?.role || ""))) return;
   if (isGoogleSession(currentSession)) return;
   if (profileExists) return;
 
@@ -289,6 +297,7 @@ async function ensureBackendProfileForSessionIfNeeded(
     method: "POST",
     headers: {
       "Content-Type": "application/json",
+      "Authorization": `Bearer ${currentSession.access_token}`,
     },
     body: JSON.stringify({
       user_id: currentSession.user.id,
@@ -296,6 +305,8 @@ async function ensureBackendProfileForSessionIfNeeded(
       role: roleToCreate,
       phone,
       address,
+      province_code: normalizeOptionalProfileField(currentSession.user.user_metadata?.province_code),
+      regency_code: normalizeOptionalProfileField(currentSession.user.user_metadata?.regency_code),
     }),
   });
 
@@ -305,7 +316,45 @@ async function ensureBackendProfileForSessionIfNeeded(
   }
 }
 
+async function syncFacilityProfile(currentSession: Session): Promise<string> {
+  const metadata = currentSession.user.user_metadata;
+  const headers = { Authorization: `Bearer ${currentSession.access_token}` };
+  let response = await fetch(`${BACKEND_BASE_URL}/facilities/me`, { headers });
+
+  if (response.status === 404 && metadata?.role === "health_facility") {
+    response = await fetch(`${BACKEND_BASE_URL}/facilities/register`, {
+      method: "POST",
+      headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        full_name: resolveFullNameFromMetadata(metadata, currentSession.user.email) || "User",
+        name: metadata.facility_name,
+        facility_type: metadata.facility_type || null,
+        phone: normalizeOptionalProfileField(metadata.phone),
+        address: normalizeOptionalProfileField(metadata.address),
+        province_code: normalizeOptionalProfileField(metadata.province_code),
+        regency_code: normalizeOptionalProfileField(metadata.regency_code),
+      }),
+    });
+  }
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.detail || "Akun fasilitas kesehatan belum tersedia");
+  }
+  const facility = await response.json();
+  return facility.name;
+}
+
 async function buildAuthUserFromSession(currentSession: Session): Promise<AuthUser> {
+  if (currentSession.user.user_metadata?.role === "health_facility") {
+    const facilityName = await syncFacilityProfile(currentSession);
+    return {
+      id: currentSession.user.id,
+      email: currentSession.user.email || "",
+      fullName: facilityName,
+      role: "health_facility",
+    };
+  }
   let syncedRole: UserRole = null;
   let syncedFullName: string | null = null;
 
@@ -322,6 +371,20 @@ async function buildAuthUserFromSession(currentSession: Session): Promise<AuthUs
   const profileData = await getCombinedUserProfile(
     currentSession.user.id
   );
+
+  if (syncedRole === "beneficiary" || profileData.role === "beneficiary" || currentSession.user.user_metadata?.role === "beneficiary") {
+    throw new Error(BENEFICIARY_LOGIN_MESSAGE);
+  }
+
+  if (profileData.role === "health_facility") {
+    const facilityName = await syncFacilityProfile(currentSession);
+    return {
+      id: currentSession.user.id,
+      email: currentSession.user.email || "",
+      fullName: facilityName,
+      role: "health_facility",
+    };
+  }
 
   if (!isGoogleSession(currentSession) && !profileData.exists) {
     try {
@@ -361,9 +424,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               const authUser = await buildAuthUserFromSession(currentSession);
               setUser(authUser);
               setUserRole(authUser.role);
-            } catch {
+            } catch (error) {
+              if (error instanceof Error && error.message === BENEFICIARY_LOGIN_MESSAGE) {
+                setUser(null);
+                setUserRole(null);
+                setSession(null);
+                void supabase.auth.signOut();
+                setLoading(false);
+                return;
+              }
+              if (currentSession.user.user_metadata?.role === "health_facility") {
+                setUser(null);
+                setUserRole(null);
+                setLoading(false);
+                return;
+              }
               const email = currentSession.user.email || "";
-              const role = resolveRoleFromEmail(email) || "donor";
+              const role = currentSession.user.user_metadata?.role === "health_facility"
+                ? "unassigned" : resolveRoleFromEmail(email) || "donor";
               setUser({
                 id: currentSession.user.id,
                 email,
@@ -399,9 +477,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             setUser(authUser);
             setUserRole(authUser.role);
           })
-          .catch(() => {
+          .catch((error) => {
+            if (error instanceof Error && error.message === BENEFICIARY_LOGIN_MESSAGE) {
+              setUser(null);
+              setUserRole(null);
+              setSession(null);
+              void supabase.auth.signOut();
+              return;
+            }
+            if (newSession.user.user_metadata?.role === "health_facility") {
+              setUser(null);
+              setUserRole(null);
+              return;
+            }
             const email = newSession.user.email || "";
-            const role = resolveRoleFromEmail(email) || "donor";
+            const role = newSession.user.user_metadata?.role === "health_facility"
+              ? "unassigned" : resolveRoleFromEmail(email) || "donor";
             setUser({
               id: newSession.user.id,
               email,
@@ -432,8 +523,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUserRole(authUser.role);
       }
       return { error: null };
-    } catch {
-      return { error: "Login gagal. Silakan coba lagi." };
+    } catch (error) {
+      if (error instanceof Error && error.message === BENEFICIARY_LOGIN_MESSAGE) {
+        await supabase.auth.signOut();
+        setSession(null);
+        setUser(null);
+        setUserRole(null);
+      }
+      return { error: error instanceof Error ? error.message : "Login gagal. Silakan coba lagi." };
     }
   };
 
@@ -463,12 +560,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     password: string,
     fullName: string,
     role: string,
-    profileData?: { phone?: string; address?: string }
+    profileData?: { phone?: string; address?: string; facilityName?: string; facilityType?: string; provinceCode?: string; regencyCode?: string }
   ) => {
     try {
       console.log("[SIGNUP] Starting registration for:", email, "role:", role);
       const normalizedPhone = normalizeOptionalProfileField(profileData?.phone);
       const normalizedAddress = normalizeOptionalProfileField(profileData?.address);
+
+      if (role === "health_facility") {
+        const response = await fetch(`${BACKEND_BASE_URL}/facilities/signup`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email,
+            password,
+            name: profileData?.facilityName?.trim() || fullName.trim(),
+            facility_type: profileData?.facilityType?.trim() || null,
+            province_code: profileData?.provinceCode || null,
+            regency_code: profileData?.regencyCode || null,
+            phone: normalizedPhone,
+            address: normalizedAddress,
+          }),
+        });
+        if (!response.ok) {
+          const result = await response.json().catch(() => ({}));
+          return { error: typeof result.detail === "string" ? result.detail : "Pendaftaran fasilitas gagal. Silakan coba lagi." };
+        }
+
+        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
+        if (signInError || !signInData.session) {
+          return { error: null, requiresManualLogin: true };
+        }
+        let authUser: AuthUser;
+        try {
+          authUser = await buildAuthUserFromSession(signInData.session);
+        } catch {
+          await supabase.auth.signOut();
+          setSession(null);
+          setUser(null);
+          setUserRole(null);
+          return { error: null, requiresManualLogin: true };
+        }
+        setSession(signInData.session);
+        localStorage.removeItem(AUTH_KEY);
+        setUser(authUser);
+        setUserRole(authUser.role);
+        return { error: null };
+      }
 
       // Step 1: Create auth user in Supabase
       console.log("[SIGNUP] Step 1: Creating Supabase auth user...");
@@ -481,8 +619,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             role,
             phone: normalizedPhone,
             address: normalizedAddress,
+            province_code: profileData?.provinceCode || null,
+            regency_code: profileData?.regencyCode || null,
           },
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: `${window.location.origin}/login`,
         },
       });
       if (error) {
@@ -495,6 +635,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       console.log("[SIGNUP] ✓ Supabase auth user created:", data.user.id);
 
+      let signupSession = data.session;
+      if (!signupSession) {
+        const { data: signInData } = await supabase.auth.signInWithPassword({ email, password });
+        signupSession = signInData.session;
+      }
+      if (!signupSession) return { error: null, requiresManualLogin: true };
+
       // Step 2: Create user profile in backend database
       console.log("[SIGNUP] Step 2: Creating backend user profile...");
       let backendSuccess = false;
@@ -503,6 +650,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            "Authorization": `Bearer ${signupSession.access_token}`,
           },
           body: JSON.stringify({
             user_id: data.user.id,
@@ -510,6 +658,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             role,
             phone: normalizedPhone,
             address: normalizedAddress,
+            province_code: profileData?.provinceCode || null,
+            regency_code: profileData?.regencyCode || null,
           }),
         });
 
@@ -541,40 +691,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // Step 3: Auto-login after signup
       console.log("[SIGNUP] Step 3: Auto-logging in...");
-      let session = data.session;
-      if (!session) {
-        // If no immediate session (email verification required), try to sign in directly
-        console.log("[SIGNUP] No immediate session, attempting direct signin...");
-        const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (!signInError && signInData.session) {
-          session = signInData.session;
-          console.log("[SIGNUP] ✓ Auto-login successful");
-        } else {
-          console.log("[SIGNUP] Auto-login failed, user will need to login manually");
-        }
-      }
-
-      if (session) {
-        setSession(session);
-        localStorage.removeItem(AUTH_KEY);
-        const authUser = await buildAuthUserFromSession(session);
-        setUser(authUser);
-        setUserRole(authUser.role);
-        console.log("[SIGNUP] ✓ Registration complete and logged in");
-      } else {
-        // Fallback: set user data without session (will require manual login)
-        setUser({
-          id: data.user.id,
-          email: data.user.email || "",
-          fullName,
-          role: role as UserRole,
-        });
-        setUserRole(role as UserRole);
-        console.log("[SIGNUP] ✓ Registration complete, please login");
-      }
+      setSession(signupSession);
+      localStorage.removeItem(AUTH_KEY);
+      const authUser = await buildAuthUserFromSession(signupSession);
+      setUser(authUser);
+      setUserRole(authUser.role);
       return { error: null };
     } catch (error) {
       console.error("[SIGNUP] Unexpected error:", error);

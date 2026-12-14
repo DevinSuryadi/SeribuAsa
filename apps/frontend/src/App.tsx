@@ -18,6 +18,7 @@ import BeneficiaryDashboard from "./pages/dashboard/BeneficiaryDashboard";
 import DonorRiwayat from "./pages/dashboard/DonorRiwayat";
 import Profile from "./pages/dashboard/Profile";
 import VendorDashboard from "./pages/dashboard/VendorDashboard";
+import AdminImpact from "./pages/dashboard/admin/AdminImpact";
 import AdminDashboard from "./pages/dashboard/AdminDashboard";
 import AdminUsersPage from "./pages/dashboard/admin/AdminUsersPage";
 import AdminProductsPage from "./pages/dashboard/admin/AdminProductsPage";
@@ -26,6 +27,8 @@ import AdminDonationsPage from "./pages/dashboard/admin/AdminDonationsPage";
 import AdminOrdersPage from "./pages/dashboard/admin/AdminOrdersPage";
 import AdminVouchersPage from "./pages/dashboard/admin/AdminVouchersPage";
 import AdminReportsPage from "./pages/dashboard/admin/AdminReportsPage";
+import AdminFacilityAllocations from "./pages/dashboard/admin/AdminFacilityAllocations";
+import AdminFacilities from "./pages/dashboard/admin/AdminFacilities";
 import DonationCheckout from "./pages/donation/DonationCheckout";
 import CreateDonation from "./pages/donation/CreateDonation";
 import DonationSuccess from "./pages/donation/DonationSuccess";
@@ -38,6 +41,7 @@ const Tentang = lazy(() => import("./pages/Tentang"));
 const Dampak = lazy(() => import("./pages/Dampak"));
 const MitraKami = lazy(() => import("./pages/landing/MitraKami"));
 const DonorDampak = lazy(() => import("./pages/dashboard/DonorDampak"));
+const DonorFamilyImpact = lazy(() => import("./pages/dashboard/DonorFamilyImpact"));
 const PemantauanGizi = lazy(() => import("./pages/dashboard/PemantauanGizi"));
 const KatalogPangan = lazy(() => import("./pages/dashboard/KatalogPangan"));
 const DonorLangganan = lazy(() => import("./pages/dashboard/DonorLangganan"));
@@ -51,7 +55,17 @@ const CartManagement = lazy(() => import("./pages/dashboard/cart/CartManagement"
 const OrderDetailPage = lazy(() => import("./pages/dashboard/orders/OrderDetailPage"));
 const CheckoutPage = lazy(() => import("./pages/checkout/CheckoutPage"));
 const CheckoutSuccess = lazy(() => import("./pages/checkout/CheckoutSuccess"));
-const VendorQrScanner = lazy(() => import("./pages/dashboard/VendorQrScanner"));
+const HealthFacilityDashboard = lazy(() => import("./pages/dashboard/HealthFacilityDashboard"));
+const FacilityFamilyList = lazy(() => import("./pages/dashboard/facility/FamilyListTable"));
+const FacilityFamilyDetail = lazy(() => import("./pages/dashboard/facility/FamilyDetail"));
+const FacilityFamilyAssessment = lazy(() => import("./pages/dashboard/facility/FamilyAssessment"));
+const FacilityCatalog = lazy(() => import("./pages/dashboard/facility/FacilityCatalog"));
+const FacilityOrders = lazy(() => import("./pages/dashboard/facility/FacilityOrdersTable"));
+const FacilityRedemptionHistory = lazy(() => import("./pages/dashboard/facility/FacilityRedemptionHistory"));
+const FacilityDistributionHistory = lazy(() => import("./pages/dashboard/facility/FacilityDistributionHistory"));
+const VendorFacilityOrders = lazy(() => import("./pages/dashboard/VendorFacilityOrders"));
+const FacilityPayouts = lazy(() => import("./pages/dashboard/FacilityPayouts"));
+const VendorFundAllocations = lazy(() => import("./pages/dashboard/VendorFundAllocations"));
 
 function PageLoader() {
   return (
@@ -75,6 +89,7 @@ function DashboardRedirect() {
   if (userRole === "donor") return <Navigate to="/dashboard/donor" replace />;
   if (userRole === "beneficiary") return <Navigate to="/dashboard/beneficiary" replace />;
   if (userRole === "vendor") return <Navigate to="/dashboard/vendor" replace />;
+  if (userRole === "health_facility") return <Navigate to="/dashboard/health-facility" replace />;
   if (userRole === "admin") return <Navigate to="/dashboard/admin" replace />;
   if (userRole === "unassigned") return <Navigate to="/onboarding" replace />;
 
@@ -173,6 +188,66 @@ function App() {
           }
         />
         <Route
+          path="/dashboard/health-facility"
+          element={
+            <ProtectedRoute allowedRoles={["health_facility"]}>
+              <HealthFacilityDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/health-facility/families"
+          element={
+            <ProtectedRoute allowedRoles={["health_facility"]}>
+              <FacilityFamilyList />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/health-facility/families/:familyId"
+          element={
+            <ProtectedRoute allowedRoles={["health_facility"]}>
+              <FacilityFamilyDetail />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/health-facility/families/:familyId/nutrition"
+          element={
+            <ProtectedRoute allowedRoles={["health_facility"]}>
+              <PemantauanGizi />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/health-facility/families/:familyId/fies"
+          element={
+            <ProtectedRoute allowedRoles={["health_facility"]}>
+              <SurveiFIES />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/health-facility/families/:familyId/assessment"
+          element={
+            <ProtectedRoute allowedRoles={["health_facility"]}>
+              <FacilityFamilyAssessment />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/health-facility/families/:familyId/catalog"
+          element={
+            <ProtectedRoute allowedRoles={["health_facility"]}>
+              <FacilityCatalog />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/dashboard/health-facility/catalog" element={<ProtectedRoute allowedRoles={["health_facility"]}><FacilityCatalog /></ProtectedRoute>} />
+        <Route path="/dashboard/health-facility/orders" element={<ProtectedRoute allowedRoles={["health_facility"]}><FacilityOrders /></ProtectedRoute>} />
+        <Route path="/dashboard/health-facility/redemptions" element={<ProtectedRoute allowedRoles={["health_facility"]}><FacilityDistributionHistory /></ProtectedRoute>} />
+        <Route path="/dashboard/health-facility/families/:familyId/redemptions" element={<ProtectedRoute allowedRoles={["health_facility"]}><FacilityRedemptionHistory /></ProtectedRoute>} />
+        <Route
           path="/dashboard/riwayat"
           element={
             <ProtectedRoute allowedRoles={["donor", "admin"]}>
@@ -186,6 +261,16 @@ function App() {
             <ProtectedRoute allowedRoles={["donor", "admin"]}>
               <Suspense fallback={<PageLoader />}>
                 <DonorDampak />
+              </Suspense>
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/dampak/keluarga/:familyId"
+          element={
+            <ProtectedRoute allowedRoles={["donor", "corporate_donor"]}>
+              <Suspense fallback={<PageLoader />}>
+                <DonorFamilyImpact />
               </Suspense>
             </ProtectedRoute>
           }
@@ -243,28 +328,20 @@ function App() {
         <Route
           path="/dashboard/rekomendasi-ai"
           element={
-            <ProtectedRoute allowedRoles={["beneficiary", "admin"]}>
+            <ProtectedRoute allowedRoles={["admin"]}>
               <Suspense fallback={<PageLoader />}>
                 <RekomendasiAI />
               </Suspense>
             </ProtectedRoute>
           }
         />
-        {/* Legacy penukaran-voucher route redirects to scan-qr */}
         <Route
           path="/dashboard/penukaran-voucher"
-          element={<Navigate to="/dashboard/scan-qr" replace />}
+          element={<Navigate to="/dashboard/vendor/facility-orders" replace />}
         />
-        {/* Dedicated vendor QR scan route */}
         <Route
           path="/dashboard/scan-qr"
-          element={
-            <ProtectedRoute allowedRoles={["vendor", "admin"]}>
-              <Suspense fallback={<PageLoader />}>
-                <VendorQrScanner />
-              </Suspense>
-            </ProtectedRoute>
-          }
+          element={<Navigate to="/dashboard/vendor/facility-orders" replace />}
         />
         <Route
           path="/dashboard/kelola-produk"
@@ -294,6 +371,8 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/dashboard/vendor/facility-orders" element={<ProtectedRoute allowedRoles={["vendor"]}><VendorFacilityOrders /></ProtectedRoute>} />
+        <Route path="/dashboard/vendor/facility-payouts" element={<ProtectedRoute allowedRoles={["vendor"]}><VendorFundAllocations /></ProtectedRoute>} />
         <Route
           path="/dashboard/admin"
           element={
@@ -302,6 +381,10 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/dashboard/admin/facility-payouts" element={<ProtectedRoute allowedRoles={["admin"]}><FacilityPayouts /></ProtectedRoute>} />
+        <Route path="/dashboard/admin/facility-allocations" element={<ProtectedRoute allowedRoles={["admin"]}><AdminFacilityAllocations /></ProtectedRoute>} />
+        <Route path="/dashboard/admin/impact" element={<ProtectedRoute allowedRoles={["admin"]}><AdminImpact /></ProtectedRoute>} />
+        <Route path="/dashboard/admin/facilities" element={<ProtectedRoute allowedRoles={["admin"]}><AdminFacilities /></ProtectedRoute>} />
         <Route
           path="/dashboard/admin/users"
           element={
