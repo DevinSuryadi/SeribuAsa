@@ -1,6 +1,6 @@
 """Family records and assessments managed by a single health facility account."""
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -24,6 +24,7 @@ from app.services.fies_calculator import FIESCalculator
 from app.services.pregnancy import promote_due_pregnancies
 from app.services.zscore_calculator import ZScoreCalculator
 from app.utils.child_age import age_in_months
+from app.utils.local_time import wib_today
 
 router = APIRouter(prefix="/facilities/families", tags=["facility families"])
 
@@ -273,7 +274,7 @@ def list_measurements(
     ).all()
     chart = None
     if not child.is_unborn and child.gender is not None:
-        age_months = min(age_in_months(child.date_of_birth, date.today()), 60)
+        age_months = min(age_in_months(child.date_of_birth, wib_today()), 60)
         chart = ZScoreCalculator.get_growth_chart_data(age_months, child.gender.value)
         if len(measurements) >= 2 and measurements[0].z_score_weight is not None and measurements[1].z_score_weight is not None:
             difference = float(measurements[0].z_score_weight - measurements[1].z_score_weight)
@@ -302,7 +303,7 @@ def create_measurement(
     if data.child_id != child_id:
         raise HTTPException(status_code=422, detail="Anak pada data tidak sesuai")
     ensure_growth_monitoring_ready(child)
-    if data.measurement_date > date.today() or data.measurement_date < child.date_of_birth:
+    if data.measurement_date > wib_today() or data.measurement_date < child.date_of_birth:
         raise HTTPException(status_code=422, detail="Tanggal pengukuran tidak valid")
     # Serialize writes for the same child so two tabs cannot add the same date at once.
     db.query(Child).filter_by(id=child.id).with_for_update().first()
@@ -351,8 +352,9 @@ def create_fies(
     facility: HealthFacility = Depends(current_facility),
 ):
     family = owned_family(family_id, facility, db)
-    survey_date = data.survey_date or date.today()
-    if survey_date > date.today():
+    today = wib_today()
+    survey_date = data.survey_date or today
+    if survey_date > today:
         raise HTTPException(status_code=422, detail="Tanggal survei tidak boleh di masa depan")
     if any(answer not in (0, 1) for answer in data.responses.values()):
         raise HTTPException(status_code=422, detail="Jawaban survei harus Ya atau Tidak")

@@ -113,6 +113,8 @@ def test_facility_signup_creates_confirmed_auth_user_and_profile(monkeypatch):
             assert attributes["password"] == "Password1!"
             return SimpleNamespace(user=SimpleNamespace(id=user_id))
 
+    # CI has no .env file, so both values the endpoint requires must be set here.
+    monkeypatch.setattr(facility_api.settings, "SUPABASE_URL", "https://example.supabase.co")
     monkeypatch.setattr(facility_api.settings, "SUPABASE_SERVICE_KEY", "test-service-key")
     monkeypatch.setattr(facility_api, "create_client", lambda _url, _key: SimpleNamespace(auth=SimpleNamespace(admin=Admin())))
 

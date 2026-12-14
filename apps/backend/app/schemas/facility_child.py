@@ -34,7 +34,7 @@ class ChildCreate(BaseModel):
     @field_validator("date_of_birth")
     @classmethod
     def valid_birth_date(cls, value: date) -> date:
-        if value > date.today():
+        if value > wib_today():
             raise ValueError("Tanggal lahir tidak boleh di masa depan")
         return value
 
