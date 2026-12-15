@@ -34,6 +34,9 @@ import CreateDonation from "./pages/donation/CreateDonation";
 import DonationSuccess from "./pages/donation/DonationSuccess";
 import { useAuth } from "./contexts/AuthContext";
 import ScrollToTop from "./components/ScrollToTop";
+// 1) Di dekat import lazy lainnya (di bawah baris KelolaProduk):
+
+// 2) Di dalam <Routes>, di bawah route "/dashboard/kelola-produk":
 
 // Heavy pages → lazy-loaded
 const Donasi = lazy(() => import("./pages/Donasi"));
@@ -66,6 +69,7 @@ const FacilityDistributionHistory = lazy(() => import("./pages/dashboard/facilit
 const VendorFacilityOrders = lazy(() => import("./pages/dashboard/VendorFacilityOrders"));
 const FacilityPayouts = lazy(() => import("./pages/dashboard/FacilityPayouts"));
 const VendorFundAllocations = lazy(() => import("./pages/dashboard/VendorFundAllocations"));
+const DetailProduk = lazy(() => import("./pages/dashboard/DetailProduk"));
 
 function PageLoader() {
   return (
@@ -353,6 +357,16 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route
+          path="/dashboard/kelola-produk/:id"
+          element={
+            <ProtectedRoute allowedRoles={["vendor"]}>
+              <Suspense fallback={<PageLoader />}>
+                <DetailProduk />
+              </Suspense>
+            </ProtectedRoute>
+          }
+/>
         <Route
           path="/dashboard/settlement"
           element={

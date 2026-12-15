@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/contexts/AuthContext";
 import DashboardLayout from "@/components/dashboard/DashboardLayout";
 import { Button } from "@/components/ui/button";
@@ -458,6 +459,15 @@ const KelolaProduk = () => {
                         onClick={() => openForm(product)}
                       >
                         Edit
+                      </Button>
+                      {/* Detail → buka halaman DetailProduk untuk produk ini */}
+                      <Button
+                        asChild
+                        variant="ghost"
+                        size="sm"
+                        className="flex-1 rounded-full bg-slate-900/[0.06] text-[13px] font-medium text-slate-900 hover:bg-slate-900/10"
+                      >
+                        <Link to={`/dashboard/kelola-produk/${product.id}`}>Detail</Link>
                       </Button>
                       <Button
                         variant="ghost"
