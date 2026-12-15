@@ -3,7 +3,7 @@ Product Schemas
 Pydantic schemas for product and category management
 """
 from pydantic import BaseModel, Field, ConfigDict
-from typing import Optional, List, Any
+from typing import Optional, List, Any, Literal
 from datetime import datetime
 from uuid import UUID
 from decimal import Decimal
@@ -35,6 +35,19 @@ class CategoryCreate(BaseModel):
 # ============================================
 # Product Schemas
 # ============================================
+ProductAuditAction = Literal["CREATE", "UPDATE", "DELETE"]
+
+
+class ProductAuditLogResponse(BaseModel):
+    id: UUID
+    user_id: UUID | None
+    action: ProductAuditAction
+    entity_id: UUID
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class ProductResponse(BaseModel):
     id: UUID
     vendor_id: UUID

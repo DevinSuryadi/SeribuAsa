@@ -14,6 +14,7 @@ from app.middleware.auth import get_current_user, AuthenticatedUser, RequireRole
 from app.schemas.product import (
     CategoryResponse,
     CategoryCreate,
+    ProductAuditLogResponse,
     ProductResponse,
     ProductCreate,
     ProductUpdate,
@@ -185,3 +186,12 @@ async def delete_product(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found or not yours")
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get(
+    "/{product_id}/history",
+    response_model=list[ProductAuditLogResponse],
+    dependencies=[Depends(RequireRole(["admin"], allow_dev_auth=False))],
+)
+def get_product_history(product_id: _UUID, db: Session = Depends(get_db)):
+    return ProductService.get_product_history(db, product_id)

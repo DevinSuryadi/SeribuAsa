@@ -204,7 +204,22 @@ async def get_current_user(
     In production: Validates JWT token with Supabase
     In development: Returns mock user for testing
     """
-    dev_mode = is_dev_mode()
+    return await _authenticate_user(request, credentials, dev_mode=is_dev_mode())
+
+
+async def get_verified_user(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(security),
+) -> AuthenticatedUser:
+    return await _authenticate_user(request, credentials, dev_mode=False)
+
+
+async def _authenticate_user(
+    request: Request,
+    credentials: Optional[HTTPAuthorizationCredentials],
+    *,
+    dev_mode: bool,
+) -> AuthenticatedUser:
 
     # In development mode, allow missing token by falling back to mock user.
     # If a token is provided, always validate it so role-sensitive endpoints
@@ -334,7 +349,7 @@ async def get_current_user(
         )
 
 
-def RequireRole(allowed_roles: List[str]):
+def RequireRole(allowed_roles: List[str], *, allow_dev_auth: bool = True):
     """
     Dependency to require specific roles.
     
@@ -343,8 +358,10 @@ def RequireRole(allowed_roles: List[str]):
         async def admin_endpoint(user: AuthenticatedUser = Depends(RequireRole(["admin"]))):
             ...
     """
+    auth_dependency = get_current_user if allow_dev_auth else get_verified_user
+
     async def role_checker(
-        current_user: AuthenticatedUser = Depends(get_current_user)
+        current_user: AuthenticatedUser = Depends(auth_dependency)
     ) -> AuthenticatedUser:
         # Check if user has any of the allowed roles
         if current_user.role not in allowed_roles:

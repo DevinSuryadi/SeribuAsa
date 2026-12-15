@@ -150,7 +150,7 @@ class TestProductServiceUpdate:
 
     def test_update_product_success(self, mock_db, sample_product):
         """Test updating product successfully"""
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_product
+        mock_db.query.return_value.filter.return_value.with_for_update.return_value.first.return_value = sample_product
         
         update_data = ProductUpdate(
             name="Updated Product",
@@ -171,7 +171,7 @@ class TestProductServiceUpdate:
 
     def test_update_product_not_found(self, mock_db):
         """Test updating non-existent product"""
-        mock_db.query.return_value.filter.return_value.first.return_value = None
+        mock_db.query.return_value.filter.return_value.with_for_update.return_value.first.return_value = None
         
         result = ProductService.update_product(
             db=mock_db,
@@ -188,7 +188,7 @@ class TestProductServiceDelete:
 
     def test_delete_product_success(self, mock_db, sample_product):
         """Test deleting product successfully (soft delete)"""
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_product
+        mock_db.query.return_value.filter.return_value.with_for_update.return_value.first.return_value = sample_product
         
         # Mock no active orders
         mock_db.query.return_value.join.return_value.filter.return_value.first.return_value = None
@@ -201,14 +201,14 @@ class TestProductServiceDelete:
 
     def test_delete_product_not_found(self, mock_db):
         """Test deleting non-existent product"""
-        mock_db.query.return_value.filter.return_value.first.return_value = None
+        mock_db.query.return_value.filter.return_value.with_for_update.return_value.first.return_value = None
         
         result = ProductService.delete_product(db=mock_db, product_id=str(uuid4()), vendor_id=str(uuid4()))
         assert result is False
 
     def test_delete_product_with_active_orders(self, mock_db, sample_product):
         """Test deleting product with active orders fails"""
-        mock_db.query.return_value.filter.return_value.first.return_value = sample_product
+        mock_db.query.return_value.filter.return_value.with_for_update.return_value.first.return_value = sample_product
         
         # Mock an active order
         mock_order = MagicMock(spec=Order)
